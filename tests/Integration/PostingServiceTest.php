@@ -76,8 +76,9 @@ final class PostingServiceTest extends TestCase
 
     public function test_same_idempotency_key_returns_the_original_journal(): void
     {
-        $first = $this->service->post($this->tenantId, 'order:1002', $this->draft());
-        $second = $this->service->post($this->tenantId, 'order:1002', $this->draft());
+        $draft = $this->draft();
+        $first = $this->service->post($this->tenantId, 'order:1002', $draft);
+        $second = $this->service->post($this->tenantId, 'order:1002', $draft);
 
         self::assertTrue($first->created);
         self::assertFalse($second->created);
