@@ -103,7 +103,7 @@ final class PostingServiceTest extends TestCase
         ]);
     }
 
-    /** @param array<string, scalar|null> $parameters */
+    /** @param array<string, string> $parameters */
     private function scalar(string $sql, array $parameters): mixed
     {
         $statement = $this->pdo->prepare($sql);
