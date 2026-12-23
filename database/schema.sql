@@ -1,5 +1,4 @@
--- Reference PostgreSQL schema for a double-entry ledger.
--- Posting orchestration and database-backed repositories are not implemented yet.
+-- PostgreSQL schema for a tenant-scoped double-entry ledger.
 
 CREATE TABLE accounts (
     id UUID PRIMARY KEY,
@@ -31,7 +30,7 @@ CREATE TABLE journals (
 CREATE FUNCTION enforce_journal_status_transition()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
     IF OLD.status = 'draft' AND NEW.status NOT IN ('draft', 'posted') THEN
         RAISE EXCEPTION 'Invalid journal status transition: % -> %.', OLD.status, NEW.status;
@@ -43,7 +42,7 @@ BEGIN
 
     RETURN NEW;
 END;
-$;
+$$;
 
 CREATE TRIGGER journals_status_is_monotonic
 BEFORE UPDATE OF status ON journals
@@ -92,7 +91,6 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    target_journal_id UUID;
     target_status TEXT;
 BEGIN
     IF TG_OP <> 'INSERT' THEN
