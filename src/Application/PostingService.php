@@ -36,7 +36,7 @@ final readonly class PostingService
         try {
             $existing = $this->findByIdempotencyKey($tenantId, $idempotencyKey);
             if ($existing !== null) {
-                if (! hash_equals($existing['request_digest'], $digest)) {
+                if (! hash_equals($existing['request_digest_hex'], bin2hex($digest))) {
                     throw new DomainException('Idempotency key was already used for a different journal.');
                 }
 
@@ -67,7 +67,7 @@ final readonly class PostingService
             $insertedId = $insert->fetchColumn();
             if ($insertedId === false) {
                 $existing = $this->findByIdempotencyKey($tenantId, $idempotencyKey);
-                if ($existing === null || ! hash_equals($existing['request_digest'], $digest)) {
+                if ($existing === null || ! hash_equals($existing['request_digest_hex'], bin2hex($digest))) {
                     throw new DomainException('Idempotency key conflicts with an existing journal.');
                 }
 
@@ -120,11 +120,11 @@ final readonly class PostingService
         }
     }
 
-    /** @return array{id: string, request_digest: string}|null */
+    /** @return array{id: string, request_digest_hex: string}|null */
     private function findByIdempotencyKey(string $tenantId, string $key): ?array
     {
         $statement = $this->pdo->prepare(<<<'SQL'
-            SELECT id, request_digest
+            SELECT id, encode(request_digest, 'hex') AS request_digest_hex
             FROM journals
             WHERE tenant_id = :tenant_id AND idempotency_key = :idempotency_key
             FOR UPDATE
@@ -136,7 +136,7 @@ final readonly class PostingService
             return null;
         }
 
-        return ['id' => (string) $row['id'], 'request_digest' => (string) $row['request_digest']];
+        return ['id' => (string) $row['id'], 'request_digest_hex' => (string) $row['request_digest_hex']];
     }
 
     private function lockAndValidateAccounts(string $tenantId, JournalDraft $draft): void
