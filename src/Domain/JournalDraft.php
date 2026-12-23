@@ -6,18 +6,27 @@ namespace LedgerX\Domain;
 
 final readonly class JournalDraft
 {
-    /** @param non-empty-list<JournalLine> $lines */
-    public function __construct(public string $reference, public array $lines)
+    /** @var non-empty-list<JournalLine> */
+    public array $lines;
+
+    /** @param array<array-key, mixed> $lines */
+    public function __construct(public string $reference, array $lines)
     {
-        if (trim($reference) === '' || count($lines) < 2 || !array_is_list($lines)) {
+        if (trim($reference) === '' || count($lines) < 2 || ! array_is_list($lines)) {
             throw new \InvalidArgumentException('A journal needs a reference and at least two ordered lines.');
         }
+
+        $validatedLines = [];
 
         foreach ($lines as $line) {
             if (! $line instanceof JournalLine) {
                 throw new \InvalidArgumentException('Every journal entry must be a JournalLine.');
             }
+
+            $validatedLines[] = $line;
         }
+
+        $this->lines = $validatedLines;
     }
 
     public function assertBalanced(): void
