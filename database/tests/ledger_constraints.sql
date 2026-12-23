@@ -47,4 +47,43 @@ BEGIN
 END;
 $$;
 
+DO $
+BEGIN
+    BEGIN
+        INSERT INTO journals (
+            id, tenant_id, reference, status, idempotency_key, request_digest
+        ) VALUES (
+            '30000000-0000-4000-8000-000000000002',
+            '20000000-0000-4000-8000-000000000001',
+            'ci-unbalanced-journal',
+            'draft',
+            'ci-unbalanced-journal',
+            decode(repeat('11', 32), 'hex')
+        );
+
+        INSERT INTO journal_lines (
+            tenant_id, journal_id, account_id, currency, direction, amount_minor
+        ) VALUES (
+            '20000000-0000-4000-8000-000000000001',
+            '30000000-0000-4000-8000-000000000002',
+            '10000000-0000-4000-8000-000000000001',
+            'EUR',
+            'debit',
+            100
+        );
+
+        UPDATE journals
+        SET status = 'posted', posted_at = clock_timestamp()
+        WHERE id = '30000000-0000-4000-8000-000000000002';
+
+        SET CONSTRAINTS ALL IMMEDIATE;
+        RAISE EXCEPTION 'expected_unbalanced_journal_rejection';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM = 'expected_unbalanced_journal_rejection' THEN
+            RAISE;
+        END IF;
+    END;
+END;
+$;
+
 ROLLBACK;
