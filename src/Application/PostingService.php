@@ -18,7 +18,7 @@ final readonly class PostingService
     public function __construct(PDO $pdo)
     {
         if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
-            throw new \\InvalidArgumentException('LEDGERX requires the PDO PostgreSQL driver.');
+            throw new \InvalidArgumentException('LEDGERX requires the PDO PostgreSQL driver.');
         }
 
         $this->pdo = $pdo;
