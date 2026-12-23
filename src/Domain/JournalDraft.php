@@ -14,7 +14,7 @@ final readonly class JournalDraft
         }
 
         foreach ($lines as $line) {
-            if (!$line instanceof JournalLine) {
+            if (! $line instanceof JournalLine) {
                 throw new \InvalidArgumentException('Every journal entry must be a JournalLine.');
             }
         }
