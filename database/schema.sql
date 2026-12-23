@@ -27,6 +27,28 @@ CREATE TABLE journals (
     CHECK ((status IN ('posted', 'reversed')) = (posted_at IS NOT NULL))
 );
 
+-- Journal status is monotonic: draft -> posted -> reversed.
+CREATE FUNCTION enforce_journal_status_transition()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+BEGIN
+    IF OLD.status = 'draft' AND NEW.status NOT IN ('draft', 'posted') THEN
+        RAISE EXCEPTION 'Invalid journal status transition: % -> %.', OLD.status, NEW.status;
+    ELSIF OLD.status = 'posted' AND NEW.status NOT IN ('posted', 'reversed') THEN
+        RAISE EXCEPTION 'Invalid journal status transition: % -> %.', OLD.status, NEW.status;
+    ELSIF OLD.status = 'reversed' AND NEW.status <> 'reversed' THEN
+        RAISE EXCEPTION 'Reversed journals are terminal.';
+    END IF;
+
+    RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER journals_status_is_monotonic
+BEFORE UPDATE OF status ON journals
+FOR EACH ROW EXECUTE FUNCTION enforce_journal_status_transition();
+
 CREATE TABLE journal_lines (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     tenant_id UUID NOT NULL,
