@@ -10,6 +10,7 @@ use LedgerX\Domain\Direction;
 use LedgerX\Domain\JournalDraft;
 use LedgerX\Domain\JournalLine;
 use LedgerX\Domain\Money;
+use OverflowException;
 use PHPUnit\Framework\TestCase;
 
 final class JournalDraftTest extends TestCase
@@ -57,5 +58,27 @@ final class JournalDraftTest extends TestCase
             new JournalLine('cash', new Money(100, 'EUR'), Direction::Debit),
             new JournalLine('revenue', new Money(100, 'EUR'), Direction::Credit),
         ]);
+    }
+
+    public function test_whitespace_reference_is_rejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new JournalDraft('   ', [
+            new JournalLine('cash', new Money(100, 'EUR'), Direction::Debit),
+            new JournalLine('revenue', new Money(100, 'EUR'), Direction::Credit),
+        ]);
+    }
+
+    public function test_totals_reject_integer_overflow(): void
+    {
+        $draft = new JournalDraft('overflow-test', [
+            new JournalLine('cash-a', new Money(PHP_INT_MAX, 'EUR'), Direction::Debit),
+            new JournalLine('cash-b', new Money(1, 'EUR'), Direction::Debit),
+            new JournalLine('equity', new Money(1, 'EUR'), Direction::Credit),
+        ]);
+
+        $this->expectException(OverflowException::class);
+        $draft->assertBalanced();
     }
 }
