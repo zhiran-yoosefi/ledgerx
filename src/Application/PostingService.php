@@ -7,7 +7,6 @@ namespace LedgerX\Application;
 use DomainException;
 use LedgerX\Domain\JournalDraft;
 use PDO;
-use PDOException;
 use RuntimeException;
 use Throwable;
 
@@ -142,7 +141,7 @@ final readonly class PostingService
     private function lockAndValidateAccounts(string $tenantId, JournalDraft $draft): void
     {
         $accountIds = array_values(array_unique(array_map(
-            static fn ($line): string => $line->accountId,
+            static fn (JournalLine $line): string => $line->accountId,
             $draft->lines,
         )));
         foreach ($accountIds as $accountId) {
@@ -179,7 +178,7 @@ final readonly class PostingService
         }
 
         foreach ($draft->lines as $line) {
-            $account = $accounts[$line->accountId];
+            $account = $accounts[$line->accountId] ?? throw new DomainException('Account is not available in the locked tenant scope.');
             if ($account['status'] !== 'active') {
                 throw new DomainException('Closed accounts cannot receive new journal lines.');
             }
