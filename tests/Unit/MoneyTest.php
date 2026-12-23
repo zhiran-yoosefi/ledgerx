@@ -7,6 +7,7 @@ namespace LedgerX\Tests\Unit;
 use DomainException;
 use InvalidArgumentException;
 use LedgerX\Domain\Money;
+use OverflowException;
 use PHPUnit\Framework\TestCase;
 
 final class MoneyTest extends TestCase
@@ -37,5 +38,12 @@ final class MoneyTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         new Money(100, 'EURO');
+    }
+
+    public function test_addition_rejects_integer_overflow(): void
+    {
+        $this->expectException(OverflowException::class);
+
+        (new Money(PHP_INT_MAX, 'EUR'))->plus(new Money(1, 'EUR'));
     }
 }
