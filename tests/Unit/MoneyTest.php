@@ -27,16 +27,17 @@ final class MoneyTest extends TestCase
         (new Money(100, 'EUR'))->plus(new Money(100, 'USD'));
     }
 
-    public function test_negative_amount_and_invalid_currency_are_rejected(): void
+    public function test_negative_amount_is_rejected(): void
     {
-        try {
-            new Money(-1, 'EUR');
-            self::fail('Negative amounts must be rejected.');
-        } catch (InvalidArgumentException) {
-            self::assertTrue(true);
-        }
-
         $this->expectException(InvalidArgumentException::class);
+
+        new Money(-1, 'EUR');
+    }
+
+    public function test_invalid_currency_is_rejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
         new Money(100, 'EURO');
     }
 
