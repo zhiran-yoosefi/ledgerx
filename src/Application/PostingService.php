@@ -6,6 +6,7 @@ namespace LedgerX\Application;
 
 use DomainException;
 use LedgerX\Domain\JournalDraft;
+use LedgerX\Domain\JournalLine;
 use PDO;
 use RuntimeException;
 use Throwable;
