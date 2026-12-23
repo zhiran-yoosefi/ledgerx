@@ -1,35 +1,40 @@
 # LEDGERX
 
-**Double-entry accounting domain primitives with exact integer arithmetic.**
+**Double-entry accounting domain primitives with PostgreSQL integrity constraints.**
 
-LEDGERX focuses on the correctness boundary of financial records: explicit currency, integer minor units, debit/credit direction, per-currency balancing and overflow-safe totals.
+LEDGERX focuses on the correctness boundary of financial records: explicit currency, integer minor units, debit/credit direction, per-currency balancing, overflow-safe totals and database-enforced posting invariants.
 
 [![CI](https://github.com/zhiran-yoosefi/ledgerx/actions/workflows/ci.yml/badge.svg)](https://github.com/zhiran-yoosefi/ledgerx/actions/workflows/ci.yml)
 ![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4?logo=php&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-> **Project status:** an actively developed accounting domain prototype. It is not a ledger service, payment processor or production accounting system.
+## Accounting invariants
 
-## Non-negotiable invariants
-
-- No binary floating-point values in monetary arithmetic.
-- Amounts use integer minor units and an explicit three-letter currency code.
+- Monetary arithmetic uses integer minor units, never binary floating point.
+- Every amount carries an explicit three-letter currency code.
 - Debit and credit are represented as separate directions.
-- A journal draft contains at least two ordered, validated lines.
+- A journal contains at least two ordered, validated lines.
 - Debits and credits balance independently for every currency.
 - Integer overflow is rejected rather than silently corrupting totals.
-- Posted records are intended to be immutable; corrections should be compensating entries.
+- Posted journal lines cannot be changed; corrections use compensating entries.
+- PostgreSQL validates the posted-journal balance at transaction commit.
 
-## Implemented
+## Included components
 
 | Component | Responsibility |
 |---|---|
 | `Money` | Non-negative integer minor units, currency validation and overflow-safe addition |
 | `JournalLine` | Account identity, positive amount and debit/credit direction |
 | `JournalDraft` | Ordered line validation and per-currency balancing |
+| PostgreSQL schema | Tenant-scoped accounts, journals, lines, outbox records and deferred integrity triggers |
+| Database checks | Posting balance, minimum line count, status transitions and posted-line immutability |
 | PHPUnit suite | Balanced/unbalanced journals, invalid inputs and arithmetic overflow |
+| PostgreSQL integration test | Verifies immutable posted lines and rejects an unbalanced posting |
 
-## Posting transaction target
+## Posting boundary
+
+The PHP package validates journal drafts before persistence. The database schema independently protects critical invariants at the storage boundary. A complete posting application still needs to coordinate idempotency, account locking, balance projections and outbox publication inside a transaction.
 
 ```text
 Validate command and idempotency key
@@ -40,18 +45,18 @@ Lock affected accounts in deterministic order
               |
 Validate account status and currency
               |
-Persist immutable journal + lines
+Persist journal + lines
               |
-Update balance projection + outbox
+Commit-time database invariant checks
               |
-Commit
+Update projections and publish outbox asynchronously
 ```
 
-The accounting invariant must be enforced inside the persistence transaction as well as in the domain layer. Network calls must not occur while holding posting locks.
+External network calls must not run while posting locks are held.
 
 ## Run locally
 
-Requirements: PHP 8.4+ and Composer.
+Requirements: PHP 8.4+, Composer and PostgreSQL 16+.
 
 ```bash
 composer install
@@ -60,22 +65,25 @@ composer analyse
 composer format
 ```
 
+Apply the schema and run the database invariant test:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/tests/ledger_constraints.sql
+```
+
 ## Repository map
 
 ```text
 src/Domain/       # Money, journal lines and draft validation
-database/         # Reference PostgreSQL schema and deferred integrity triggers
+database/         # PostgreSQL schema, constraints and integration checks
 tests/Unit/       # Accounting invariant and edge-case tests
 docs/             # Architecture, consistency and security notes
 ```
 
-## Not implemented yet
+## Application boundary
 
-Persistent accounts, immutable posted journals, database transaction orchestration, idempotency storage, balance projections, concurrency control, transactional outbox, reconciliation and audit reporting are roadmap items. This repository does not handle real funds or customer balances.
-
-## Financial safety
-
-The project has not been audited and is not connected to a bank or payment network. Do not use it to record customer funds or balances.
+LEDGERX is an accounting domain library and database integrity layer. It does not provide a hosted ledger API, payment processing, bank connectivity, a production posting repository or audited financial controls. The schema and domain rules are intended to be integrated and tested within an application that supplies those operational components. It must not be used to represent customer funds without a complete review of the integration and controls.
 
 ## Engineering notes
 
@@ -87,4 +95,4 @@ The project has not been audited and is not connected to a bank or payment netwo
 
 ## License
 
-MIT.
+MIT. See [LICENSE](LICENSE).
