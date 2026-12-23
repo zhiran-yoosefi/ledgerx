@@ -29,6 +29,7 @@ final class PostingServiceTest extends TestCase
         }
 
         $dsn = (string) $dsn;
+        $dsn = (string) $dsn;
         $this->pdo = new PDO(
             $dsn,
             getenv('LEDGERX_TEST_USER') ?: 'postgres',
