@@ -11,7 +11,7 @@ final readonly class JournalLine
         public Money $amount,
         public Direction $direction,
     ) {
-        if ($accountId === '') {
+        if (trim($accountId) === '') {
             throw new \InvalidArgumentException('Account ID is required.');
         }
         if ($amount->minorUnits === 0) {
