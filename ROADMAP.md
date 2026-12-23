@@ -1,24 +1,24 @@
 # Roadmap
 
-## Completed domain foundation
+## Delivered
 
-- [x] Define double-entry and immutable-posting invariants.
-- [x] Implement integer-minor-unit Money values and same-currency arithmetic.
-- [x] Reject integer overflow in monetary addition and journal totals.
-- [x] Implement validated journal lines and per-currency draft balancing.
-- [x] Add a PostgreSQL reference schema with tenant-scoped keys and deferred balance validation.
-- [x] Add unit tests for balanced/unbalanced journals and arithmetic edge cases.
+- [x] Integer-minor-unit money values and overflow-safe arithmetic.
+- [x] Journal validation with per-currency debit/credit balancing.
+- [x] Tenant-scoped PostgreSQL schema and deferred balance constraints.
+- [x] Transactional posting service with deterministic account-row locking.
+- [x] Account ownership, active status and currency validation inside the posting transaction.
+- [x] Idempotency-key enforcement using a request digest.
+- [x] Atomic journal, journal-line and outbox-event persistence.
+- [x] PostgreSQL integration tests for posting, idempotent replay and conflicting requests.
 
 ## Next milestones
 
-- [ ] Implement database-backed account and journal repositories.
-- [ ] Implement balanced journal posting in a single transaction.
-- [ ] Add idempotency-key storage and request fingerprint validation.
-- [ ] Add account-level locking and optimistic version checks.
-- [ ] Add transactional outbox and consumer inbox.
-- [ ] Add reversal workflows using compensating entries.
-- [ ] Add reconciliation reports and invariant audit commands.
-- [ ] Add property-based, concurrency and crash-recovery tests.
+- [ ] Add an outbox dispatcher with lease ownership, retries and idempotent consumers.
+- [ ] Add account balance projections and a read/query API.
+- [ ] Add reversal orchestration using compensating journals.
+- [ ] Add period close, reconciliation and invariant audit commands.
+- [ ] Add concurrency, deadlock and crash-recovery tests.
 - [ ] Publish reproducible throughput and contention benchmarks.
+- [ ] Complete a controls review before use with real customer funds.
 
-The SQL schema is a reference design until it is exercised by integration tests against PostgreSQL. No real financial records are processed.
+LEDGERX posts balanced journals and records an outbox event. It does not yet provide a balance projection, dispatcher, reconciliation service or regulated custody controls.
