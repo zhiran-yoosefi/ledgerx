@@ -16,9 +16,13 @@ use PHPUnit\Framework\TestCase;
 final class PostingServiceTest extends TestCase
 {
     private PDO $pdo;
+
     private PostingService $service;
+
     private string $tenantId;
+
     private string $debitAccount;
+
     private string $creditAccount;
 
     protected function setUp(): void
@@ -28,7 +32,6 @@ final class PostingServiceTest extends TestCase
             self::markTestSkipped('Set LEDGERX_TEST_DSN to run PostgreSQL integration tests.');
         }
 
-        $dsn = (string) $dsn;
         $dsn = (string) $dsn;
         $this->pdo = new PDO(
             $dsn,
@@ -50,9 +53,9 @@ final class PostingServiceTest extends TestCase
         $insert->execute([
             'debit_id' => $this->debitAccount,
             'tenant_id' => $this->tenantId,
-            'debit_code' => 'cash-' . bin2hex(random_bytes(4)),
+            'debit_code' => sprintf('cash-%s', bin2hex(random_bytes(4))),
             'credit_id' => $this->creditAccount,
-            'credit_code' => 'revenue-' . bin2hex(random_bytes(4)),
+            'credit_code' => sprintf('revenue-%s', bin2hex(random_bytes(4))),
         ]);
     }
 
@@ -97,7 +100,7 @@ final class PostingServiceTest extends TestCase
 
     private function draft(int $amount = 500): JournalDraft
     {
-        return new JournalDraft('integration-' . bin2hex(random_bytes(4)), [
+        return new JournalDraft(sprintf('integration-%s', bin2hex(random_bytes(4))), [
             new JournalLine($this->debitAccount, new Money($amount, 'EUR'), Direction::Debit),
             new JournalLine($this->creditAccount, new Money($amount, 'EUR'), Direction::Credit),
         ]);
