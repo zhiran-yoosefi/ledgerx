@@ -51,7 +51,7 @@ final readonly class PostingService
                 INSERT INTO journals (
                     id, tenant_id, reference, status, idempotency_key, request_digest
                 ) VALUES (
-                    :id, :tenant_id, :reference, 'draft', :idempotency_key, :request_digest
+                    :id, :tenant_id, :reference, 'draft', :idempotency_key, decode(:request_digest_hex, 'hex')
                 )
                 ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
                 RETURNING id
@@ -60,7 +60,7 @@ final readonly class PostingService
             $insert->bindValue('tenant_id', $tenantId);
             $insert->bindValue('reference', $draft->reference);
             $insert->bindValue('idempotency_key', $idempotencyKey);
-            $insert->bindValue('request_digest', $digest, PDO::PARAM_LOB);
+            $insert->bindValue('request_digest_hex', bin2hex($digest));
             $insert->execute();
 
             $insertedId = $insert->fetchColumn();
