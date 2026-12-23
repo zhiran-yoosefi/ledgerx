@@ -28,6 +28,7 @@ final class PostingServiceTest extends TestCase
             self::markTestSkipped('Set LEDGERX_TEST_DSN to run PostgreSQL integration tests.');
         }
 
+        $dsn = (string) $dsn;
         $this->pdo = new PDO(
             $dsn,
             getenv('LEDGERX_TEST_USER') ?: 'postgres',
@@ -101,6 +102,7 @@ final class PostingServiceTest extends TestCase
         ]);
     }
 
+    /** @param array<string, scalar|null> $parameters */
     private function scalar(string $sql, array $parameters): mixed
     {
         $statement = $this->pdo->prepare($sql);
