@@ -64,6 +64,7 @@ composer format
 
 ```text
 src/Domain/       # Money, journal lines and draft validation
+database/         # Reference PostgreSQL schema and deferred integrity triggers
 tests/Unit/       # Accounting invariant and edge-case tests
 docs/             # Architecture, consistency and security notes
 ```
