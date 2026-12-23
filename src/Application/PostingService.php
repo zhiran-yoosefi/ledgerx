@@ -36,7 +36,7 @@ final readonly class PostingService
         try {
             $existing = $this->findByIdempotencyKey($tenantId, $idempotencyKey);
             if ($existing !== null) {
-                if (! hash_equals($existing['request_digest_hex'], bin2hex($digest))) {
+                if (hash_equals($existing['request_digest_hex'], bin2hex($digest)) === false) {
                     throw new DomainException('Idempotency key was already used for a different journal.');
                 }
 
@@ -67,7 +67,7 @@ final readonly class PostingService
             $insertedId = $insert->fetchColumn();
             if ($insertedId === false) {
                 $existing = $this->findByIdempotencyKey($tenantId, $idempotencyKey);
-                if ($existing === null || ! hash_equals($existing['request_digest_hex'], bin2hex($digest))) {
+                if ($existing === null || hash_equals($existing['request_digest_hex'], bin2hex($digest)) === false) {
                     throw new DomainException('Idempotency key conflicts with an existing journal.');
                 }
 
@@ -161,9 +161,10 @@ final readonly class PostingService
         }
 
         $statement = $this->pdo->prepare(
-            'SELECT id, currency, status FROM accounts'
-            . ' WHERE tenant_id = :tenant_id AND id IN (' . implode(', ', $placeholders) . ')'
-            . ' ORDER BY id FOR UPDATE',
+            sprintf(
+                'SELECT id, currency, status FROM accounts WHERE tenant_id = :tenant_id AND id IN (%s) ORDER BY id FOR UPDATE',
+                implode(', ', $placeholders),
+            ),
         );
         $statement->execute($parameters);
         $accounts = [];
@@ -236,7 +237,7 @@ final readonly class PostingService
     private static function uuid(): string
     {
         $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0F) | 0x40);
         $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
         $hex = bin2hex($bytes);
 
