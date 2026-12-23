@@ -16,7 +16,7 @@ CREATE TABLE accounts (
 CREATE TABLE journals (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
-    reference TEXT NOT NULL,
+    reference TEXT NOT NULL CHECK (length(btrim(reference)) > 0),
     status TEXT NOT NULL CHECK (status IN ('draft', 'posted', 'reversed')),
     idempotency_key TEXT NOT NULL,
     request_digest BYTEA NOT NULL CHECK (octet_length(request_digest) = 32),
@@ -24,7 +24,7 @@ CREATE TABLE journals (
     posted_at TIMESTAMPTZ,
     UNIQUE (tenant_id, idempotency_key),
     UNIQUE (tenant_id, id),
-    CHECK ((status = 'posted') = (posted_at IS NOT NULL))
+    CHECK ((status IN ('posted', 'reversed')) = (posted_at IS NOT NULL))
 );
 
 CREATE TABLE journal_lines (
@@ -63,3 +63,89 @@ CREATE TABLE outbox_events (
 CREATE INDEX outbox_unpublished_idx
     ON outbox_events (occurred_at, id)
     WHERE published_at IS NULL;
+
+-- Posted journal lines are immutable. Corrections use compensating journals.
+CREATE FUNCTION prevent_posted_journal_line_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    target_journal_id UUID;
+    target_status TEXT;
+BEGIN
+    target_journal_id := CASE WHEN TG_OP = 'INSERT' THEN NEW.journal_id ELSE OLD.journal_id END;
+
+    SELECT status INTO target_status
+    FROM journals
+    WHERE id = target_journal_id;
+
+    IF target_status IN ('posted', 'reversed') THEN
+        RAISE EXCEPTION 'Posted journal lines are immutable (journal %).', target_journal_id;
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER journal_lines_immutable_after_posting
+BEFORE INSERT OR UPDATE OR DELETE ON journal_lines
+FOR EACH ROW EXECUTE FUNCTION prevent_posted_journal_line_mutation();
+
+-- Deferred validation permits all lines to be inserted before posting in one transaction.
+CREATE FUNCTION assert_posted_journal_balanced()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    target_journal_id UUID;
+    target_status TEXT;
+    line_count BIGINT;
+BEGIN
+    IF TG_TABLE_NAME = 'journals' THEN
+        target_journal_id := NEW.id;
+    ELSE
+        target_journal_id := COALESCE(NEW.journal_id, OLD.journal_id);
+    END IF;
+
+    SELECT status INTO target_status
+    FROM journals
+    WHERE id = target_journal_id;
+
+    IF target_status IN ('posted', 'reversed') THEN
+        SELECT COUNT(*) INTO line_count
+        FROM journal_lines
+        WHERE journal_id = target_journal_id;
+
+        IF line_count < 2 THEN
+            RAISE EXCEPTION 'Posted journal % must contain at least two lines.', target_journal_id;
+        END IF;
+
+        IF EXISTS (
+            SELECT currency
+            FROM journal_lines
+            WHERE journal_id = target_journal_id
+            GROUP BY currency
+            HAVING SUM(amount_minor) FILTER (WHERE direction = 'debit')
+                <> SUM(amount_minor) FILTER (WHERE direction = 'credit')
+        ) THEN
+            RAISE EXCEPTION 'Posted journal % is not balanced per currency.', target_journal_id;
+        END IF;
+    END IF;
+
+    RETURN NULL;
+END;
+$$;
+
+CREATE CONSTRAINT TRIGGER journals_balance_on_post
+AFTER INSERT OR UPDATE ON journals
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION assert_posted_journal_balanced();
+
+CREATE CONSTRAINT TRIGGER journal_lines_keep_posted_journal_balanced
+AFTER INSERT OR UPDATE OR DELETE ON journal_lines
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION assert_posted_journal_balanced();
