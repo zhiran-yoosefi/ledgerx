@@ -23,7 +23,6 @@ final class JournalDraftTest extends TestCase
         ]);
 
         $draft->assertBalanced();
-        self::assertTrue(true);
     }
 
     public function test_unbalanced_journal_is_rejected(): void
@@ -47,7 +46,6 @@ final class JournalDraftTest extends TestCase
         ]);
 
         $draft->assertBalanced();
-        self::assertTrue(true);
     }
 
     public function test_empty_reference_is_rejected(): void
