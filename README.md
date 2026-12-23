@@ -1,8 +1,8 @@
 # LEDGERX
 
-**Double-entry accounting domain primitives with PostgreSQL integrity constraints.**
+**A transactional double-entry ledger posting engine for PHP and PostgreSQL.**
 
-LEDGERX focuses on the correctness boundary of financial records: explicit currency, integer minor units, debit/credit direction, per-currency balancing, overflow-safe totals and database-enforced posting invariants.
+LEDGERX combines exact integer monetary arithmetic, per-currency journal validation, tenant-scoped account locking, idempotent posting and a transactional outbox. PostgreSQL independently enforces the posted-journal invariants at commit time.
 
 [![CI](https://github.com/zhiran-yoosefi/ledgerx/actions/workflows/ci.yml/badge.svg)](https://github.com/zhiran-yoosefi/ledgerx/actions/workflows/ci.yml)
 ![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4?logo=php&logoColor=white)
@@ -12,78 +12,95 @@ LEDGERX focuses on the correctness boundary of financial records: explicit curre
 ## Accounting invariants
 
 - Monetary arithmetic uses integer minor units, never binary floating point.
-- Every amount carries an explicit three-letter currency code.
-- Debit and credit are represented as separate directions.
-- A journal contains at least two ordered, validated lines.
+- Every amount carries an explicit currency code.
 - Debits and credits balance independently for every currency.
-- Integer overflow is rejected rather than silently corrupting totals.
-- Posted journal lines cannot be changed; corrections use compensating entries.
-- PostgreSQL validates the posted-journal balance at transaction commit.
+- Account ownership, active status and currency are checked inside the posting transaction.
+- Account rows are locked in deterministic order to reduce deadlock risk.
+- An idempotency key cannot be reused for a different journal request.
+- Journal lines become immutable after posting.
+- PostgreSQL performs deferred balance checks before transaction commit.
+- A `journal.posted` outbox event is committed atomically with the journal.
 
-## Included components
+## Posting a journal
 
-| Component | Responsibility |
-|---|---|
-| `Money` | Non-negative integer minor units, currency validation and overflow-safe addition |
-| `JournalLine` | Account identity, positive amount and debit/credit direction |
-| `JournalDraft` | Ordered line validation and per-currency balancing |
-| PostgreSQL schema | Tenant-scoped accounts, journals, lines, outbox records and deferred integrity triggers |
-| Database checks | Posting balance, minimum line count, status transitions and posted-line immutability |
-| PHPUnit suite | Balanced/unbalanced journals, invalid inputs and arithmetic overflow |
-| PostgreSQL integration test | Verifies immutable posted lines and rejects an unbalanced posting |
+Apply the schema, then construct a balanced draft and pass it to `PostingService`:
 
-## Posting boundary
+```php
+use LedgerX\Application\PostingService;
+use LedgerX\Domain\Direction;
+use LedgerX\Domain\JournalDraft;
+use LedgerX\Domain\JournalLine;
+use LedgerX\Domain\Money;
 
-The PHP package validates journal drafts before persistence. The database schema independently protects critical invariants at the storage boundary. A complete posting application still needs to coordinate idempotency, account locking, balance projections and outbox publication inside a transaction.
+$service = new PostingService($pdo);
+
+$draft = new JournalDraft('invoice-2026-0042', [
+    new JournalLine($cashAccountUuid, new Money(12500, 'EUR'), Direction::Debit),
+    new JournalLine($revenueAccountUuid, new Money(12500, 'EUR'), Direction::Credit),
+]);
+
+$result = $service->post(
+    tenantId: $tenantUuid,
+    idempotencyKey: 'invoice:2026-0042:post',
+    draft: $draft,
+);
+```
+
+The service validates the draft, opens its own transaction, locks and validates all referenced accounts, inserts the journal and lines, transitions the journal to `posted`, appends the outbox event and commits. Repeating the same request returns the original journal ID; reusing the key with different content raises a domain error.
+
+## Transaction boundary
 
 ```text
-Validate command and idempotency key
+Validate draft and request digest
               |
-Begin database transaction
+Begin transaction
               |
-Lock affected accounts in deterministic order
+Check idempotency key
+              |
+Lock tenant accounts in sorted order
               |
 Validate account status and currency
               |
-Persist journal + lines
+Insert draft + journal lines
               |
-Commit-time database invariant checks
+Transition to posted
               |
-Update projections and publish outbox asynchronously
+Insert transactional outbox event
+              |
+Deferred PostgreSQL balance checks
+              |
+Commit
 ```
 
-External network calls must not run while posting locks are held.
+Do not perform network calls while account locks are held. An outbox publisher should claim unpublished events separately and make delivery idempotent.
 
-## Run locally
+## Local development
 
-Requirements: PHP 8.4+, Composer and PostgreSQL 16+.
+Requirements: PHP 8.4+, Composer, PDO PostgreSQL driver and PostgreSQL 16+.
 
 ```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql
 composer install
 composer test
 composer analyse
 composer format
 ```
 
-Apply the schema and run the database invariant test:
-
-```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/tests/ledger_constraints.sql
-```
+Set `LEDGERX_TEST_DSN`, `LEDGERX_TEST_USER` and `LEDGERX_TEST_PASSWORD` to enable the PostgreSQL integration suite.
 
 ## Repository map
 
 ```text
-src/Domain/       # Money, journal lines and draft validation
-database/         # PostgreSQL schema, constraints and integration checks
-tests/Unit/       # Accounting invariant and edge-case tests
-docs/             # Architecture, consistency and security notes
+src/Domain/       # Money, journal lines and balanced draft validation
+src/Application/  # Transactional posting service and result
+database/         # Tenant-scoped schema, deferred constraints and SQL tests
+tests/            # Unit and PostgreSQL integration tests
+docs/             # Architecture, consistency and security model
 ```
 
-## Application boundary
+## Operational boundary
 
-LEDGERX is an accounting domain library and database integrity layer. It does not provide a hosted ledger API, payment processing, bank connectivity, a production posting repository or audited financial controls. The schema and domain rules are intended to be integrated and tested within an application that supplies those operational components. It must not be used to represent customer funds without a complete review of the integration and controls.
+LEDGERX implements transactional journal posting and an outbox write. It does not yet include account balance projections, a balance-query API, an outbox dispatcher, reversal orchestration, reconciliation, external payment rails or audited financial controls. It is not a regulated banking or custody system and must not be used to represent customer funds without a complete application and controls review.
 
 ## Engineering notes
 
