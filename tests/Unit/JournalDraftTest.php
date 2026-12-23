@@ -23,7 +23,6 @@ final class JournalDraftTest extends TestCase
         ]);
 
         self::assertCount(2, $draft->lines);
-        self::assertCount(4, $draft->lines);
         $draft->assertBalanced();
     }
 
@@ -47,6 +46,7 @@ final class JournalDraftTest extends TestCase
             new JournalLine('revenue-usd', new Money(100, 'USD'), Direction::Credit),
         ]);
 
+        self::assertCount(4, $draft->lines);
         $draft->assertBalanced();
     }
 
