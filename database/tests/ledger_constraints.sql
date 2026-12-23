@@ -1,4 +1,4 @@
--- PostgreSQL integration smoke test for posted-journal immutability.
+-- PostgreSQL integration test for posted-journal immutability and balance enforcement.
 -- Run after database/schema.sql. All fixture data is rolled back.
 
 BEGIN;
@@ -47,7 +47,7 @@ BEGIN
 END;
 $$;
 
-DO $
+DO $$
 BEGIN
     BEGIN
         INSERT INTO journals (
@@ -84,6 +84,6 @@ BEGIN
         END IF;
     END;
 END;
-$;
+$$;
 
 ROLLBACK;
