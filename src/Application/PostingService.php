@@ -22,7 +22,7 @@ final readonly class PostingService
         string $idempotencyKey,
         JournalDraft $draft,
     ): PostingResult {
-        if (! self::isUuid($tenantId) || trim($idempotencyKey) === '') {
+        if (self::isUuid($tenantId) === false || trim($idempotencyKey) === '') {
             throw new \InvalidArgumentException('A valid tenant UUID and idempotency key are required.');
         }
         if ($this->pdo->inTransaction()) {
@@ -146,7 +146,7 @@ final readonly class PostingService
             $draft->lines,
         )));
         foreach ($accountIds as $accountId) {
-            if (! self::isUuid($accountId)) {
+            if (self::isUuid($accountId) === false) {
                 throw new \InvalidArgumentException('Journal account identifiers must be UUIDs.');
             }
         }
