@@ -1,50 +1,77 @@
-# LEDGERX — Financial Transaction Engine
+# LEDGERX
 
-> An auditable double-entry ledger service focused on monetary correctness, concurrency safety and deterministic accounting.
+**An auditable double-entry accounting domain model in PHP.**
 
-LEDGERX models money as integer minor units, records immutable journal entries and enforces the accounting invariant that every posted transaction balances to zero per currency.
+LEDGERX focuses on monetary representation and journal validation. The repository currently contains framework-independent value objects and a small unit-test suite. It is **not yet a ledger service, payment processor or production accounting system**.
 
-## Core guarantees
+[![CI](https://github.com/zhiran-yoosefi/ledgerx/actions/workflows/ci.yml/badge.svg)](https://github.com/zhiran-yoosefi/ledgerx/actions/workflows/ci.yml)
+![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4?logo=php&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
-- **Double-entry accounting:** total debits equal total credits for every posted journal and currency.
-- **Immutable history:** posted entries are never edited; corrections are compensating entries.
-- **Idempotent commands:** repeated client requests cannot create duplicate postings.
-- **Atomic posting:** balances and journal lines commit in one database transaction.
-- **Concurrency control:** account versions and row locks protect against lost updates and overspending.
-- **Auditability:** every state transition has an actor, reason and correlation identifier.
+## Accounting invariants
 
-## Architecture
+- Represent amounts as integer minor units, never binary floating-point values.
+- Keep currency explicit and reject malformed currency codes.
+- Represent debit and credit as separate directions.
+- Require journal drafts to contain at least two valid lines.
+- Balance debits and credits independently for each currency.
+
+## Implemented today
+
+| Component | Current implementation |
+|---|---|
+| `Money` | Non-negative integer minor units, ISO-style currency validation, same-currency addition and equality |
+| `JournalLine` | Account, amount and debit/credit direction validation |
+| `JournalDraft` | Minimum line count, line type validation and per-currency balancing check |
+| Unit tests | Balanced and unbalanced journal draft cases |
+
+## Planned, not yet implemented
+
+Persistent accounts, immutable posted journals, database transactions, idempotency keys, account balance projections, concurrency control, transactional outbox, reconciliation and audit reporting are future milestones. No real funds or customer balances are handled by this repository.
+
+## Posting model direction
 
 ```text
-Client -> API -> Command Handler -> Domain Validation
-                                  -> PostgreSQL Transaction
-                                      ├─ Idempotency Record
-                                      ├─ Journal + Lines
-                                      ├─ Account Balance Projection
-                                      └─ Outbox Event
+Command
+  |
+Validate draft
+  |
+Check idempotency key
+  |
+Database transaction
+  +-- immutable journal
+  +-- account balance projection
+  +-- outbox event
+  |
+Commit
 ```
 
-PostgreSQL is authoritative. Events are published from a transactional outbox; consumers use an inbox/idempotency key.
+A production implementation must enforce the accounting invariant inside the persistence transaction as well as in the domain layer.
 
-## Stack
+## Run the tests
 
-PHP 8.4+, Laravel, PostgreSQL 16+, Redis, Docker Compose, PHPUnit, PHPStan and GitHub Actions.
+Requirements: PHP 8.4+ and Composer.
 
-## Important accounting rule
+```bash
+composer install
+composer test
+```
 
-Never use floating-point numbers for money. Amounts are represented as integer minor units with an explicit ISO currency code. Currency conversion is a separate, rate-versioned business operation.
+## Repository structure
 
-## Documentation
+```text
+src/Domain/       # Money, journal lines and draft validation
+tests/Unit/       # PHPUnit tests
+docs/             # Accounting, consistency and security notes
+```
 
-- [Architecture and invariants](docs/architecture.md)
-- [Consistency and concurrency](docs/consistency.md)
-- [Security model](docs/security.md)
-- [Roadmap](ROADMAP.md)
-- [Contributing](CONTRIBUTING.md)
+## Financial safety status
 
-## Status
+This project is an educational engineering prototype. It is not audited, is not connected to a bank or payment network, and must not be used to record real customer funds or balances.
 
-The initial repository establishes the accounting contract and implementation plan. Production readiness requires the full invariant, concurrency and recovery test suite described in the roadmap.
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md), [architecture and invariants](docs/architecture.md), [consistency notes](docs/consistency.md) and [security model](docs/security.md).
 
 ## License
 
