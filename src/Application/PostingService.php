@@ -13,8 +13,15 @@ use Throwable;
 
 final readonly class PostingService
 {
-    public function __construct(private PDO $pdo)
+    private PDO $pdo;
+
+    public function __construct(PDO $pdo)
     {
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            throw new \\InvalidArgumentException('LEDGERX requires the PDO PostgreSQL driver.');
+        }
+
+        $this->pdo = $pdo;
     }
 
     public function post(
