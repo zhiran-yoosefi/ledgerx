@@ -73,14 +73,24 @@ DECLARE
     target_journal_id UUID;
     target_status TEXT;
 BEGIN
-    target_journal_id := CASE WHEN TG_OP = 'INSERT' THEN NEW.journal_id ELSE OLD.journal_id END;
+    IF TG_OP <> 'INSERT' THEN
+        SELECT status INTO target_status
+        FROM journals
+        WHERE id = OLD.journal_id;
 
-    SELECT status INTO target_status
-    FROM journals
-    WHERE id = target_journal_id;
+        IF target_status IN ('posted', 'reversed') THEN
+            RAISE EXCEPTION 'Posted journal lines are immutable (journal %).', OLD.journal_id;
+        END IF;
+    END IF;
 
-    IF target_status IN ('posted', 'reversed') THEN
-        RAISE EXCEPTION 'Posted journal lines are immutable (journal %).', target_journal_id;
+    IF TG_OP <> 'DELETE' THEN
+        SELECT status INTO target_status
+        FROM journals
+        WHERE id = NEW.journal_id;
+
+        IF target_status IN ('posted', 'reversed') THEN
+            RAISE EXCEPTION 'Posted journal lines are immutable (journal %).', NEW.journal_id;
+        END IF;
     END IF;
 
     IF TG_OP = 'DELETE' THEN
@@ -129,8 +139,8 @@ BEGIN
             FROM journal_lines
             WHERE journal_id = target_journal_id
             GROUP BY currency
-            HAVING SUM(amount_minor) FILTER (WHERE direction = 'debit')
-                <> SUM(amount_minor) FILTER (WHERE direction = 'credit')
+            HAVING COALESCE(SUM(amount_minor) FILTER (WHERE direction = 'debit'), 0)
+                <> COALESCE(SUM(amount_minor) FILTER (WHERE direction = 'credit'), 0)
         ) THEN
             RAISE EXCEPTION 'Posted journal % is not balanced per currency.', target_journal_id;
         END IF;
