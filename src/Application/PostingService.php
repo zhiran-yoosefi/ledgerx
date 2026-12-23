@@ -155,8 +155,8 @@ final readonly class PostingService
         $placeholders = [];
         $parameters = ['tenant_id' => $tenantId];
         foreach ($accountIds as $index => $accountId) {
-            $placeholder = 'account_' . $index;
-            $placeholders[] = ':' . $placeholder;
+            $placeholder = sprintf('account_%s', $index);
+            $placeholders[] = sprintf(':%s', $placeholder);
             $parameters[$placeholder] = $accountId;
         }
 
@@ -238,7 +238,7 @@ final readonly class PostingService
     {
         $bytes = random_bytes(16);
         $bytes[6] = chr((ord($bytes[6]) & 0x0F) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3F) | 0x80);
         $hex = bin2hex($bytes);
 
         return sprintf(
