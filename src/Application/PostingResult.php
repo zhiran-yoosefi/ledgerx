@@ -6,9 +6,13 @@ namespace LedgerX\Application;
 
 final readonly class PostingResult
 {
-    public function __construct(
-        public string $journalId,
-        public bool $created,
-    ) {
+    public string $journalId;
+
+    public bool $created;
+
+    public function __construct(string $journalId, bool $created)
+    {
+        $this->journalId = $journalId;
+        $this->created = $created;
     }
 }
